@@ -10,16 +10,6 @@ un Cofre Maldito y se descuentan puntos.
 - Tkinter para ejecutar la interfaz gráfica. Si Tkinter no está disponible, el
   programa se ejecuta en modo consola.
 
-## Clonar el proyecto por SSH
-
-La clave SSH pública de tu cuenta de GitHub debe estar configurada en GitHub.
-Luego, ejecuta:
-
-```bash
-git clone git@github.com:jeffbaut13/tarea-final.git
-cd tarea-final
-```
-
 ## Iniciar el juego
 
 Desde la carpeta del proyecto, ejecuta:
