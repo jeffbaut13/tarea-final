@@ -81,9 +81,6 @@ class ErrorJuegoCazador(Exception):
 
     Raises:
         None.
-
-    Returns:
-        None.
     """
 
 
@@ -1930,7 +1927,7 @@ class InterfazCazador(tk.Tk):
             campo_retorno=self._entrada_longitud,
             texto_aceptar="Volver a intentarlo",
             texto_cerrar="Salir",
-            al_cerrar=self.destroy,
+            al_cerrar=self._confirmar_salida,
         )
 
     def _reiniciar(self) -> None:
