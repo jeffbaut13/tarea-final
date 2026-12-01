@@ -1,11 +1,12 @@
 """Juego interactivo para generar y validar contraseñas aleatorias.
 
-El jugador elige una longitud entre 8 y 20 caracteres. El programa genera una
-contraseña con caracteres elegidos al azar y valida que tenga mayúsculas,
-minúsculas, dígitos y caracteres especiales permitidos, sin repeticiones. Una
-contraseña válida abre un cofre cuyo nivel depende de la longitud; una inválida
-abre un Cofre Maldito y resta puntos. La aplicación conserva el puntaje y el
-historial hasta que el jugador reinicia o sale.
+El jugador elige una longitud entre 8 y 20 caracteres. El programa equilibra la
+generación para obtener contraseñas válidas en el 80 % de los intentos y
+mantiene un 20 % de intentos aleatorios defectuosos. Las contraseñas válidas
+cumplen las reglas de mayúsculas, minúsculas, dígitos, caracteres especiales y
+ausencia de repeticiones, y abren al azar un cofre positivo (Común, Raro o
+Legendario); las inválidas abren un Cofre Maldito y restan puntos. La aplicación
+conserva el puntaje y el historial hasta que el jugador reinicia o sale.
 
 La lógica del dominio está separada de la interfaz Tkinter. La arquitectura
 orientada a objetos utiliza abstracción, encapsulamiento, herencia,
@@ -17,7 +18,15 @@ from __future__ import annotations
 import random
 import string
 from abc import ABC, abstractmethod
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    from tkinter import Misc as TkMisc
+    from tkinter import Frame as TkFrame
+    from tkinter import StringVar as TkStringVar
+    from tkinter import Widget as TkWidget
+    from tkinter.ttk import Button as TtkButton
+    from tkinter.ttk import Style as TtkStyle
 
 try:
     import tkinter as tk
@@ -201,6 +210,7 @@ class Contrasena:
 
     LONGITUD_MINIMA = 8
     LONGITUD_MAXIMA = 20
+    PROBABILIDAD_VALIDA = 0.80
     CARACTERES_ESPECIALES = "¿¡?=)(/¨*+-%&$#!."
     ALFABETO = (
         string.ascii_uppercase
@@ -280,7 +290,14 @@ class Contrasena:
 
     # [SOBRECARGA] El argumento opcional ofrece generación con longitud nueva.
     def generar(self, longitud: int | None = None) -> str:
-        """Genera una contraseña aleatoria sin garantizar que sea válida.
+        """Genera una contraseña balanceando intentos válidos y defectuosos.
+
+        En el 80 % de los intentos garantiza todas las reglas mediante una
+        selección aleatoria de cada categoría, caracteres adicionales únicos y
+        mezcla aleatoria. En el resto conserva la selección aleatoria con
+        reemplazo, permitiendo que ocurran incumplimientos de forma natural.
+        Las contraseñas válidas abrirán un cofre positivo elegido al azar:
+        Común, Raro o Legendario.
 
         Args:
             longitud: Longitud opcional que reemplaza la configuración actual.
@@ -294,9 +311,30 @@ class Contrasena:
         if longitud is not None:
             self.__validar_longitud(longitud)
             self.__longitud = longitud
-        self.__texto = "".join(
-            random.choices(self.ALFABETO, k=self.__longitud)
-        )
+        if random.random() < self.PROBABILIDAD_VALIDA:
+            caracteres = [
+                random.choice(string.ascii_uppercase),
+                random.choice(string.ascii_lowercase),
+                random.choice(string.digits),
+                random.choice(self.CARACTERES_ESPECIALES),
+            ]
+            restantes = [
+                caracter
+                for caracter in self.ALFABETO
+                if caracter not in caracteres
+            ]
+            caracteres.extend(
+                random.sample(
+                    restantes,
+                    k=self.__longitud - len(caracteres),
+                )
+            )
+            random.shuffle(caracteres)
+            self.__texto = "".join(caracteres)
+        else:
+            self.__texto = "".join(
+                random.choices(self.ALFABETO, k=self.__longitud)
+            )
         return self.__texto
 
     def validar(self) -> bool:
@@ -812,31 +850,33 @@ class JuegoCazador:
             )
         return longitud
 
-    def determinar_cofre_valido(self, longitud: int) -> Cofre:
-        """Selecciona el cofre positivo que corresponde a la longitud.
+    def determinar_cofre_valido(self) -> Cofre:
+        """Selecciona al azar uno de los cofres positivos disponibles.
+
+        Las contraseñas válidas abren al azar un cofre Común, Raro o
+        Legendario; la generación busca casos válidos el 80 % de las veces y
+        mantiene intentos defectuosos aleatorios el 20 % restante.
 
         Args:
-            longitud: Longitud previamente validada.
+            None.
 
         Returns:
-            Cofre común, raro o legendario.
+            Instancia aleatoria de CofreComun, CofreRaro o CofreLegendario.
 
         Raises:
-            LongitudInvalidaError: Si la longitud no pertenece a los rangos.
+            None.
         """
-        if 8 <= longitud <= 11:
-            return CofreComun()
-        if 12 <= longitud <= 15:
-            return CofreRaro()
-        if 16 <= longitud <= 20:
-            return CofreLegendario()
-        raise LongitudInvalidaError(
-            f"Longitud recibida: {longitud}. El rango permitido es de "
-            "8 a 20 caracteres."
+        return random.choice(
+            [CofreComun(), CofreRaro(), CofreLegendario()]
         )
 
     def jugar_ronda(self, valor_longitud: str) -> dict[str, object]:
-        """Genera y valida una contraseña, abre un cofre y registra la ronda.
+        """Genera y valida una contraseña, elige un cofre y registra la ronda.
+
+        Las contraseñas válidas abren al azar un cofre positivo (Común, Raro o
+        Legendario). El generador produce casos válidos en el 80 % de los
+        intentos y conserva un 20 % de intentos defectuosos, que pueden abrir
+        el Cofre Maldito.
 
         Args:
             valor_longitud: Longitud escrita por el usuario.
@@ -856,7 +896,7 @@ class JuegoCazador:
 
         try:
             contrasena.validar()
-            cofre = self.determinar_cofre_valido(longitud)
+            cofre = self.determinar_cofre_valido()
             resultado_cofre = cofre.abrir()
             self += cofre
             valida = True
@@ -986,7 +1026,7 @@ def ejecutar_modo_consola() -> None:
             break
 
 
-def _configurar_estilos_botones(estilo: ttk.Style) -> None:
+def _configurar_estilos_botones(estilo: TtkStyle) -> None:
     """Configura los estilos ttk primario y secundario con texto contrastado.
 
     Args:
@@ -1043,7 +1083,6 @@ class ModalPersonalizado(tk.Toplevel):
 
     Args:
         parent: Ventana principal propietaria del modal.
-        evento: Nombre del evento que se mostrará en mayúsculas.
         titulo: Título descriptivo del diálogo.
         mensaje: Texto principal del diálogo.
         error: Error de contraseña opcional con detalles de validación.
@@ -1056,12 +1095,11 @@ class ModalPersonalizado(tk.Toplevel):
 
     def __init__(
         self,
-        parent: tk.Misc,
-        evento: str,
+        parent: TkMisc,
         titulo: str,
         mensaje: str,
         error: ContrasenaInvalidaError | None = None,
-        campo_retorno: tk.Widget | None = None,
+        campo_retorno: TkWidget | None = None,
         cerrar_app_al_aceptar: bool = False,
         texto_aceptar: str = "Aceptar",
         texto_cerrar: str = "Cerrar",
@@ -1071,7 +1109,6 @@ class ModalPersonalizado(tk.Toplevel):
 
         Args:
             parent: Ventana principal propietaria del modal.
-            evento: Nombre del evento que se mostrará en mayúsculas.
             titulo: Título descriptivo del diálogo.
             mensaje: Texto principal del diálogo.
             error: Error opcional con contraseña y reglas incumplidas.
@@ -1201,11 +1238,11 @@ class ModalPersonalizado(tk.Toplevel):
 
     def _crear_boton(
         self,
-        parent: tk.Misc,
+        parent: TkMisc,
         texto: str,
         comando: object,
         primario: bool,
-    ) -> ttk.Button:
+    ) -> TtkButton:
         """Crea un botón modal con una variante visual monocromática.
 
         Args:
@@ -1235,7 +1272,7 @@ class ModalPersonalizado(tk.Toplevel):
             cursor="hand2",
         )
 
-    def _centrar(self, parent: tk.Misc) -> None:
+    def _centrar(self, parent: TkMisc) -> None:
         """Ubica el diálogo centrado respecto a la ventana principal.
 
         Args:
@@ -1488,9 +1525,9 @@ class InterfazCazador(tk.Tk):
         tk.Label(
             resultado,
             text=(
-                "Común · contraseña de 8 a 11 caracteres: +10 puntos\n"
-                "Raro · contraseña de 12 a 15 caracteres: +25 puntos\n"
-                "Legendario · contraseña de 16 a 20 caracteres: +50 puntos\n"
+                "Común · contraseña válida (asignación aleatoria): +10 puntos\n"
+                "Raro · contraseña válida (asignación aleatoria): +25 puntos\n"
+                "Legendario · contraseña válida (asignación aleatoria): +50 puntos\n"
                 "Maldito · contraseña que incumple las reglas: -20 puntos"
             ),
             bg=TOKENS_TEMA["bg_surface"],
@@ -1610,7 +1647,7 @@ class InterfazCazador(tk.Tk):
         self._tabla.tag_configure("impar", background=TOKENS_TEMA["row_odd"])
         self._entrada_longitud.focus_set()
 
-    def _crear_panel(self, parent: tk.Misc, titulo: str) -> tk.Frame:
+    def _crear_panel(self, parent: TkMisc, titulo: str) -> TkFrame:
         """Crea un panel de contenido con título y borde gris.
 
         Args:
@@ -1644,9 +1681,9 @@ class InterfazCazador(tk.Tk):
 
     def _crear_tarjeta_indicador(
         self,
-        parent: tk.Misc,
+        parent: TkMisc,
         titulo: str,
-        valor: str | tk.StringVar,
+        valor: str | TkStringVar,
         columna: int,
     ) -> None:
         """Añade una tarjeta de indicador a la barra superior.
@@ -1692,11 +1729,11 @@ class InterfazCazador(tk.Tk):
 
     def _crear_boton(
         self,
-        parent: tk.Misc,
+        parent: TkMisc,
         texto: str,
         comando: object,
         primario: bool,
-    ) -> ttk.Button:
+    ) -> TtkButton:
         """Crea un botón monocromático para las acciones principales.
 
         Args:
@@ -1767,7 +1804,6 @@ class InterfazCazador(tk.Tk):
         """
         ModalPersonalizado(
             self,
-            "RONDA FINALIZADA",
             "¿Deseas continuar o salir?",
             (
                 f"Contraseña generada: {resultado['contrasena']}\n"
@@ -1888,7 +1924,6 @@ class InterfazCazador(tk.Tk):
             mensaje = f"{error}\n\n{mensaje}"
         ModalPersonalizado(
             self,
-            type(error).__name__,
             "Contraseña no válida" if invalida is not None else "Revisa la entrada",
             mensaje,
             error=invalida,
@@ -1949,7 +1984,6 @@ class InterfazCazador(tk.Tk):
         )
         ModalPersonalizado(
             self,
-            "CONFIRMAR SALIDA",
             "Resumen de la sesión",
             mensaje,
             campo_retorno=self._entrada_longitud,
